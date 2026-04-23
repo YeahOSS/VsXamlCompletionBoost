@@ -1,0 +1,72 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <TargetName>VsXamlCompletionBoost</TargetName>
+    <AssemblyName>VsXamlCompletionBoost</AssemblyName>
+    <RootNamespace>VsXamlCompletionBoost</RootNamespace>
+    <GeneratePkgDefFile>true</GeneratePkgDefFile>
+    <PkgdefFileName>$(TargetName).pkgdef</PkgdefFileName>
+    <PkgDefFile>$(IntermediateOutputPath)$(TargetFramework)\$(TargetName).pkgdef</PkgDefFile>
+    <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
+    <IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
+    <IncludeDebugSymbolsInLocalVSIXDeployment>false</IncludeDebugSymbolsInLocalVSIXDeployment>
+    <CopyBuildOutputToOutputDirectory>true</CopyBuildOutputToOutputDirectory>
+    <UseCodebase>true</UseCodebase>
+    <CreatePkgDefAssemblyToProcess>$(TargetPath)</CreatePkgDefAssemblyToProcess>
+    <GenerateVsixOnBuild>false</GenerateVsixOnBuild>
+    <IntermediateOutputPath Condition="'$(IntermediateOutputPath)' == ''">obj\$(Configuration)\</IntermediateOutputPath>
+    <TemplateOutputDirectory Condition="'$(TemplateOutputDirectory)' == ''">$(BaseIntermediateOutputPath)$(Configuration)\$(TargetFramework)\</TemplateOutputDirectory>
+    <TemplateFileManifest Condition="'$(TemplateFileManifest)' == ''">$(TemplateOutputDirectory)templateFiles.json</TemplateFileManifest>
+    <FileManifest Condition="'$(FileManifest)' == ''">$(TemplateOutputDirectory)files.json</FileManifest>
+    <CreateTemplateManifestsCacheFile Condition="'$(CreateTemplateManifestsCacheFile)' == ''">$(TemplateOutputDirectory)createTemplateManifests.cache</CreateTemplateManifestsCacheFile>
+    <TargetVsixContainerName Condition="'$(TargetVsixContainerName)' == ''">VsXamlCompletionBoost.vsix</TargetVsixContainerName>
+    <TargetVsixContainer Condition="'$(TargetVsixContainer)' == ''">$(MSBuildProjectDirectory)\..\$(TargetVsixContainerName)</TargetVsixContainer>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Icon.png">
+      <IncludeInVSIX>true</IncludeInVSIX>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="17.14.2120" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <PackageReference Include="System.ComponentModel.Composition" Version="9.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="source.extension.vsixmanifest">
+      <SubType>Designer</SubType>
+    </None>
+  </ItemGroup>
+
+  <Import Project="$(PkgMicrosoft_VSSDK_BuildTools)\tools\vssdk\Microsoft.VsSDK.targets" Condition="Exists('$(PkgMicrosoft_VSSDK_BuildTools)\tools\vssdk\Microsoft.VsSDK.targets')" />
+
+  <Target Name="SetCreatePkgDefAssemblyToProcess" BeforeTargets="GeneratePkgDef">
+    <PropertyGroup>
+      <CreatePkgDefAssemblyToProcess>$(TargetPath)</CreatePkgDefAssemblyToProcess>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="NormalizePkgDefFile">
+    <PropertyGroup>
+      <LegacyPkgDefFile>$(MSBuildProjectDirectory)\obj\$(Configuration)\$(TargetFramework)\VsXamlDiscreteValueCompletion.pkgdef</LegacyPkgDefFile>
+      <ExpectedPkgDefFile>$(MSBuildProjectDirectory)\obj\$(Configuration)\$(TargetFramework)\$(TargetName).pkgdef</ExpectedPkgDefFile>
+    </PropertyGroup>
+    <Copy SourceFiles="$(LegacyPkgDefFile)"
+          DestinationFiles="$(ExpectedPkgDefFile)"
+          Condition="Exists('$(LegacyPkgDefFile)') and !Exists('$(ExpectedPkgDefFile)')" />
+  </Target>
+
+  <Target Name="CreateVsixAfterBuild" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <CallTarget Targets="GeneratePkgDef" />
+    <CallTarget Targets="NormalizePkgDefFile" />
+    <PropertyGroup>
+      <ExpectedPkgDefFile>$(MSBuildProjectDirectory)\obj\$(Configuration)\$(TargetFramework)\$(TargetName).pkgdef</ExpectedPkgDefFile>
+    </PropertyGroup>
+    <CallTarget Targets="CreateVsixContainer" Condition="Exists('$(ExpectedPkgDefFile)')" />
+  </Target>
+</Project>
