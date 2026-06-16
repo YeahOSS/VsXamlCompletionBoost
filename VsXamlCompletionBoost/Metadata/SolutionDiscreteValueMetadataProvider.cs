@@ -25,6 +25,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
     private static readonly ImmutableHashSet<string> SkipDirectories =
         ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, "bin", "obj", ".git", ".vs", "node_modules");
     private static readonly ConcurrentDictionary<string, bool> MarkupExtensionTypeCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, string> SolutionRootCache = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly Lazy<ImmutableDictionary<string, ImmutableArray<DiscreteValueCompletionEntry>>> FrameworkPropertyEntries =
         new(BuildFrameworkPropertyEntries, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -42,7 +43,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
 
     public void Warmup(string? xamlFilePath)
     {
-        var solutionRoot = TryFindSolutionRoot(Path.GetDirectoryName(xamlFilePath ?? string.Empty));
+        var solutionRoot = GetSolutionRootFromXamlPath(xamlFilePath);
         if (solutionRoot is null)
         {
             return;
@@ -62,7 +63,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
             return [];
         }
 
-        var solutionRoot = TryFindSolutionRoot(Path.GetDirectoryName(xamlFilePath));
+        var solutionRoot = GetSolutionRootFromXamlPath(xamlFilePath);
         if (solutionRoot is null)
         {
             return [];
@@ -104,7 +105,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
             return [];
         }
 
-        var solutionRoot = TryFindSolutionRoot(Path.GetDirectoryName(xamlFilePath));
+        var solutionRoot = GetSolutionRootFromXamlPath(xamlFilePath);
         if (solutionRoot is null)
         {
             return [];
@@ -145,7 +146,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
             return [];
         }
 
-        var solutionRoot = TryFindSolutionRoot(Path.GetDirectoryName(xamlFilePath));
+        var solutionRoot = GetSolutionRootFromXamlPath(xamlFilePath);
         if (solutionRoot is null)
         {
             return [];
@@ -166,7 +167,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
             return [];
         }
 
-        var solutionRoot = TryFindSolutionRoot(Path.GetDirectoryName(xamlFilePath));
+        var solutionRoot = GetSolutionRootFromXamlPath(xamlFilePath);
         if (solutionRoot is null)
         {
             return [];
@@ -187,7 +188,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
             return [];
         }
 
-        var solutionRoot = TryFindSolutionRoot(Path.GetDirectoryName(xamlFilePath));
+        var solutionRoot = GetSolutionRootFromXamlPath(xamlFilePath);
         if (solutionRoot is null)
         {
             return [];
@@ -226,7 +227,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
             return [];
         }
 
-        var solutionRoot = TryFindSolutionRoot(Path.GetDirectoryName(xamlFilePath));
+        var solutionRoot = GetSolutionRootFromXamlPath(xamlFilePath);
         if (solutionRoot is null)
         {
             return GetFrameworkInstancePropertyEntries(typeName);
@@ -234,6 +235,18 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
 
         var cache = _cache.GetOrAdd(solutionRoot, static root => new SolutionMetadataCache(root));
         return cache.GetOrAddInstancePropertyValues(typeName, xamlText, cancellationToken);
+    }
+
+    private static string? GetSolutionRootFromXamlPath(string? xamlFilePath)
+    {
+        var startDirectory = Path.GetDirectoryName(xamlFilePath ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(startDirectory))
+        {
+            return null;
+        }
+
+        var cached = SolutionRootCache.GetOrAdd(startDirectory, static directory => TryFindSolutionRoot(directory) ?? string.Empty);
+        return string.IsNullOrEmpty(cached) ? null : cached;
     }
 
     private static string? TryFindSolutionRoot(string? startDirectory)
@@ -643,6 +656,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
     private sealed class SolutionMetadataCache
     {
         private static readonly TimeSpan FileListRefreshInterval = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan FileChangeCheckInterval = TimeSpan.FromSeconds(2);
         private static readonly Regex NamespaceMappingRegex =
             new("xmlns(?::(?<prefix>[A-Za-z_][A-Za-z0-9_\\-]*))?\\s*=\\s*\"(?<uri>[^\"]+)\"", RegexOptions.Compiled | RegexOptions.CultureInvariant);
         private static readonly Regex ConverterResourceRegex = new(
@@ -666,6 +680,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
         private ImmutableArray<XmlnsDefinitionInfo> _xmlnsDefinitions;
         private ImmutableArray<string> _trackedFiles;
         private DateTime _lastTrackedFilesRefreshUtc;
+        private DateTime _lastFileChangeCheckUtc;
 
         public SolutionMetadataCache(string solutionRoot)
         {
@@ -675,6 +690,7 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
             _xmlnsDefinitions = default;
             _trackedFiles = default;
             _lastTrackedFilesRefreshUtc = DateTime.MinValue;
+            _lastFileChangeCheckUtc = DateTime.MinValue;
         }
 
         public void EnsureFileList()
@@ -2280,6 +2296,28 @@ internal sealed class SolutionDiscreteValueMetadataProvider : IDiscreteValueMeta
 
         private void InvalidateIfFilesChanged()
         {
+            if (_fileStamps.IsEmpty)
+            {
+                return;
+            }
+
+            var utcNow = DateTime.UtcNow;
+            if (utcNow - _lastFileChangeCheckUtc < FileChangeCheckInterval)
+            {
+                return;
+            }
+
+            lock (_trackedFilesLock)
+            {
+                utcNow = DateTime.UtcNow;
+                if (utcNow - _lastFileChangeCheckUtc < FileChangeCheckInterval)
+                {
+                    return;
+                }
+
+                _lastFileChangeCheckUtc = utcNow;
+            }
+
             foreach (string file in GetTrackedFiles())
             {
                 FileStamp currentStamp;

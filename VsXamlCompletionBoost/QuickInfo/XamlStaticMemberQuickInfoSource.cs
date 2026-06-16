@@ -30,6 +30,11 @@ internal sealed class XamlStaticMemberQuickInfoSource(
             return Task.FromResult<QuickInfoItem?>(null);
         }
 
+        if (!IsLikelyQuickInfoPosition(snapshot, triggerPoint.Value.Position))
+        {
+            return Task.FromResult<QuickInfoItem?>(null);
+        }
+
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -107,6 +112,11 @@ internal sealed class XamlStaticMemberQuickInfoSource(
             return null;
         }
 
+        if (!ShouldResolveMarkupExtensionToken(context.CurrentToken))
+        {
+            return null;
+        }
+
         var description = metadataProvider.GetMarkupExtensionValueDescription(
             context.MarkupExtensionName,
             context.ArgumentIndex,
@@ -130,6 +140,11 @@ internal sealed class XamlStaticMemberQuickInfoSource(
         var context = XamlTriggerValueParser.TryParse(xamlText, position);
         if (context is null ||
             string.IsNullOrWhiteSpace(context.CurrentToken))
+        {
+            return null;
+        }
+
+        if (!ShouldResolveValueToken(context.CurrentToken))
         {
             return null;
         }
@@ -177,5 +192,50 @@ internal sealed class XamlStaticMemberQuickInfoSource(
         return textDocumentFactoryService.TryGetTextDocument(buffer, out ITextDocument? document)
             ? document.FilePath
             : null;
+    }
+
+    private static bool IsLikelyQuickInfoPosition(ITextSnapshot snapshot, int position)
+    {
+        if (snapshot.Length == 0)
+        {
+            return false;
+        }
+
+        if (position >= 0 &&
+            position < snapshot.Length &&
+            IsQuickInfoTokenCharacter(snapshot[position]))
+        {
+            return true;
+        }
+
+        return position > 0 &&
+               position - 1 < snapshot.Length &&
+               IsQuickInfoTokenCharacter(snapshot[position - 1]);
+    }
+
+    private static bool ShouldResolveMarkupExtensionToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+
+        // QuickInfo 和补全保持一致，跳过明显不可能命中的离散值 token。
+        return token.IndexOfAny(['{', '}', ':', '=', ',', ' ']) < 0;
+    }
+
+    private static bool ShouldResolveValueToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+
+        return token.IndexOfAny(['{', '}', '=', ',', ' ']) < 0;
+    }
+
+    private static bool IsQuickInfoTokenCharacter(char value)
+    {
+        return char.IsLetterOrDigit(value) || value is '_' or '.';
     }
 }

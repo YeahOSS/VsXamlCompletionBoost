@@ -97,7 +97,7 @@ internal sealed class XamlDiscreteValueCompletionSource : IAsyncCompletionSource
         SnapshotSpan applicableToSpan,
         CancellationToken token)
     {
-        var context = TryGetCompletionContext(triggerLocation);
+        var context = TryGetCompletionContext(triggerLocation, out string xamlText);
         if (context is null)
         {
             return Task.FromResult(CompletionContext.Empty);
@@ -107,7 +107,7 @@ internal sealed class XamlDiscreteValueCompletionSource : IAsyncCompletionSource
         {
             token.ThrowIfCancellationRequested();
 
-            var items = GetItems(triggerLocation, context, token);
+            var items = GetItems(triggerLocation, context, xamlText, token);
             if (!ShouldUseTypeFilters(context))
             {
                 return new CompletionContext(items);
@@ -140,10 +140,10 @@ internal sealed class XamlDiscreteValueCompletionSource : IAsyncCompletionSource
     private ImmutableArray<CompletionItem> GetItems(
         SnapshotPoint triggerLocation,
         XamlDiscreteValueCompletionContext context,
+        string xamlText,
         CancellationToken token)
     {
         var filePath = TryGetDocumentPath(triggerLocation.Snapshot.TextBuffer);
-        var xamlText = triggerLocation.Snapshot.GetText();
         var filteredMembers = GetEntries(context, filePath, xamlText, token)
             .Where(entry => ShouldIncludeEntry(entry, context))
             .GroupBy(entry => $"{entry.Name}\0{entry.GlyphKind}\0{entry.InsertionText}", StringComparer.Ordinal)
@@ -462,7 +462,7 @@ internal sealed class XamlDiscreteValueCompletionSource : IAsyncCompletionSource
     {
         applicableToSpan = default;
 
-        var context = TryGetCompletionContext(triggerLocation);
+        var context = TryGetCompletionContext(triggerLocation, out _);
         if (context is null)
         {
             return false;
@@ -472,10 +472,10 @@ internal sealed class XamlDiscreteValueCompletionSource : IAsyncCompletionSource
         return true;
     }
 
-    private XamlDiscreteValueCompletionContext? TryGetCompletionContext(SnapshotPoint triggerLocation)
+    private XamlDiscreteValueCompletionContext? TryGetCompletionContext(SnapshotPoint triggerLocation, out string text)
     {
         var snapshot = triggerLocation.Snapshot;
-        var text = snapshot.GetText();
+        text = snapshot.GetText();
 
         var staticMemberContext = XamlStaticMemberParser.TryParse(text, triggerLocation.Position);
         if (staticMemberContext is not null)

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
-    <Identity Id="VsXamlDiscreteValueCompletion.6d749f86-9841-4ffc-b054-6204f6c4d2ca" Version="1.0.0" Language="en-US" Publisher="YeahOSS" />
+    <Identity Id="VsXamlDiscreteValueCompletion.6d749f86-9841-4ffc-b054-6204f6c4d2ca" Version="1.0.1" Language="en-US" Publisher="YeahOSS" />
     <DisplayName>XAML Completion Boost</DisplayName>
     <Description xml:space="preserve">Enhances XAML completion for markup extensions and triggers.</Description>
     <MoreInfo>https://github.com/YeahOSS/VsXamlCompletionBoost</MoreInfo>
